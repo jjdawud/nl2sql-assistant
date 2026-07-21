@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NL2SQL Assistant - 智能数据查询</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .header {
+            text-align: center;
+            padding: 20px 0;
+            color: white;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+
+        .chat-box {
+            flex: 1;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+
+        .messages {
+            flex: 1;
+            padding: 24px;
+            overflow-y: auto;
+            background: #f8fafc;
+        }
+
+        .message {
+            margin-bottom: 20px;
+            display: flex;
+        }
+
+        .message.user {
+            justify-content: flex-end;
+        }
+
+        .message.bot {
+            justify-content: flex-start;
+        }
+
+        .message-content {
+            max-width: 70%;
+            padding: 12px 16px;
+            border-radius: 16px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .user .message-content {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        .bot .message-content {
+            background: white;
+            color: #334155;
+            border: 1px solid #e2e8f0;
+            border-bottom-left-radius: 4px;
+        }
+
+        .message-content .loading {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .message-content .loading-dot {
+            width: 8px;
+            height: 8px;
+            background: #667eea;
+            border-radius: 50%;
+            animation: loading 1.4s infinite ease-in-out both;
+        }
+
+        .message-content .loading-dot:nth-child(1) { animation-delay: -0.32s; }
+        .message-content .loading-dot:nth-child(2) { animation-delay: -0.16s; }
+
+        @keyframes loading {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+
+        .message-content .step {
+            margin-bottom: 8px;
+            padding: 8px 12px;
+            background: #f1f5f9;
+            border-radius: 8px;
+            font-size: 13px;
+        }
+
+        .message-content .step.success {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .message-content .step.error {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .message-content .step.running {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        .message-content .sql {
+            background: #1e293b;
+            color: #e2e8f0;
+            padding: 12px;
+            border-radius: 8px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 13px;
+            overflow-x: auto;
+            margin-top: 8px;
+        }
+
+        .message-content .result-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 12px;
+            font-size: 13px;
+        }
+
+        .message-content .result-table th,
+        .message-content .result-table td {
+            padding: 8px 12px;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .message-content .result-table th {
+            background: #f8fafc;
+            font-weight: 600;
+            color: #64748b;
+        }
+
+        .message-content .result-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .input-area {
+            padding: 16px;
+            background: white;
+            border-top: 1px solid #e2e8f0;
+            display: flex;
+            gap: 12px;
+        }
+
+        .input-area textarea {
+            flex: 1;
+            padding: 12px 16px;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            font-size: 14px;
+            resize: none;
+            outline: none;
+            transition: border-color 0.2s;
+            min-height: 48px;
+            max-height: 120px;
+        }
+
+        .input-area textarea:focus {
+            border-color: #667eea;
+        }
+
+        .input-area button {
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            white-space: nowrap;
+        }
+
+        .input-area button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .input-area button:active {
+            transform: translateY(0);
+        }
+
+        .input-area button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .suggestions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 16px 24px;
+            background: white;
+            border-top: 1px solid #e2e8f0;
+        }
+
+        .suggestion-tag {
+            padding: 6px 12px;
+            background: #f1f5f9;
+            color: #64748b;
+            border-radius: 20px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .suggestion-tag:hover {
+            background: #e2e8f0;
+            color: #334155;
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 24px;
+            background: rgba(255,255,255,0.1);
+            color: white;
+            font-size: 12px;
+        }
+
+        .status-bar .status-dot {
+            width: 8px;
+            height: 8px;
+            background: #22c55e;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 6px;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 10px;
+            }
+
+            .message-content {
+                max-width: 85%;
+            }
+
+            .header h1 {
+                font-size: 22px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 NL2SQL Assistant</h1>
+            <p>基于大模型的智能数据查询系统 - 用自然语言查询数据</p>
+        </div>
+
+        <div class="chat-box">
+            <div class="status-bar">
+                <span><span class="status-dot"></span>服务已连接</span>
+                <span>v1.0.0</span>
+            </div>
+
+            <div class="messages" id="messages">
+                <div class="message bot">
+                    <div class="message-content">
+                        你好！我是 NL2SQL 助手，请问有什么可以帮您分析的？<br>
+                        例如：统计各地区的销售总额
+                    </div>
+                </div>
+            </div>
+
+            <div class="suggestions">
+                <span class="suggestion-tag" onclick="sendMessage('统计各地区的销售总额')">统计各地区销售总额</span>
+                <span class="suggestion-tag" onclick="sendMessage('计算2024年各省份的订单数量')">2024年各省份订单数量</span>
+                <span class="suggestion-tag" onclick="sendMessage('华为手机的平均单价')">华为手机平均单价</span>
+                <span class="suggestion-tag" onclick="sendMessage('上海地区销售额排名前三的商品')">上海地区销售额Top3</span>
+            </div>
+
+            <div class="input-area">
+                <textarea id="query-input" placeholder="请输入您的查询..." rows="1" oninput="autoResize(this)" onkeydown="handleKeydown(event)"></textarea>
+                <button id="send-btn" onclick="sendMessage()">发送</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let isProcessing = false;
+
+        function autoResize(textarea) {
+            textarea.style.height = 'auto';
+            textarea.style.height = Math.min(textarea.scrollHeight, 120) + 'px';
+        }
+
+        function handleKeydown(event) {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                sendMessage();
+            }
+        }
+
+        async function sendMessage(text = null) {
+            if (isProcessing) return;
+
+            const input = document.getElementById('query-input');
+            const query = text || input.value.trim();
+
+            if (!query) return;
+
+            isProcessing = true;
+            input.value = '';
+            input.style.height = 'auto';
+            document.getElementById('send-btn').disabled = true;
+
+            addMessage('user', query);
+
+            const loadingMsg = addMessage('bot', '', true);
+
+            try {
+                const response = await fetch('/api/query', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ query: query })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Request failed');
+                }
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder('utf-8');
+                let buffer = '';
+                let steps = [];
+                let sql = '';
+                let resultData = null;
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    buffer += decoder.decode(value, { stream: true });
+                    const events = buffer.split('\n\n');
+                    buffer = events.pop();
+
+                    for (const evt of events) {
+                        const line = evt.trim();
+                        if (!line.startsWith('data:')) continue;
+
+                        try {
+                            const data = JSON.parse(line.replace(/^data:\s*/, ''));
+                            
+                            // 处理进度信息
+                            if (data.type === 'progress') {
+                                const stepName = data.step;
+                                const existingStep = steps.find(s => s.text === stepName);
+                                if (!existingStep) {
+                                    steps.push({ text: stepName, status: data.status });
+                                } else {
+                                    existingStep.status = data.status;
+                                }
+                                updateSteps(loadingMsg, steps);
+                            }
+                            
+                            // 处理SQL信息
+                            if (data.type === 'sql' || data.sql) {
+                                sql = data.sql || data.data;
+                            }
+                            
+                            // 处理结果信息
+                            if (data.type === 'result') {
+                                resultData = data.data;
+                            }
+                            
+                            // 处理错误信息
+                            if (data.type === 'error' || data.error) {
+                                updateMessage(loadingMsg, `<div class="step error">❌ ${data.message || data.error}</div>`);
+                                return;
+                            }
+                        } catch (e) {
+                            console.error('Parse error:', e);
+                        }
+                    }
+                }
+
+                displayFinalResult(loadingMsg, steps, sql, resultData);
+
+            } catch (error) {
+                updateMessage(loadingMsg, `<div class="step error">❌ 请求失败：${error.message}</div>`);
+            } finally {
+                isProcessing = false;
+                document.getElementById('send-btn').disabled = false;
+            }
+        }
+
+        function getStepName(nodeName) {
+            const stepNames = {
+                'extract_keywords': '提取关键词',
+                'recall_column': '召回字段信息',
+                'recall_value': '召回字段取值',
+                'recall_metric': '召回指标信息',
+                'merge_retrieved_info': '合并召回信息',
+                'filter_table': '过滤表信息',
+                'filter_metric': '过滤指标信息',
+                'add_extra_context': '添加额外上下文',
+                'generate_sql': '生成SQL',
+                'validate_sql': '验证SQL',
+                'correct_sql': '校正SQL',
+                'execute_sql': '执行SQL'
+            };
+            return stepNames[nodeName] || nodeName;
+        }
+
+        function updateSteps(msgElement, steps) {
+            let stepsDiv = msgElement.querySelector('.steps');
+            if (!stepsDiv) {
+                stepsDiv = document.createElement('div');
+                stepsDiv.className = 'steps';
+                msgElement.appendChild(stepsDiv);
+            }
+            stepsDiv.innerHTML = '';
+            
+            const statusIcon = {
+                running: '⏳',
+                success: '✅',
+                error: '❌'
+            };
+            
+            steps.forEach(step => {
+                const stepElement = document.createElement('div');
+                stepElement.className = `step ${step.status}`;
+                stepElement.textContent = `${statusIcon[step.status]} ${step.text}`;
+                stepsDiv.appendChild(stepElement);
+            });
+            
+            const messages = document.getElementById('messages');
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        function displayFinalResult(msgElement, steps, sql, resultData) {
+            let html = '';
+
+            if (sql) {
+                html += `<strong>📝 生成的SQL：</strong><br><div class="sql">${escapeHtml(sql)}</div>`;
+            }
+
+            if (resultData) {
+                html += `<strong>📊 查询结果：</strong><br>`;
+                
+                if (Array.isArray(resultData) && resultData.length > 0) {
+                    const headers = Object.keys(resultData[0]);
+                    html += `<table class="result-table">`;
+                    html += `<thead><tr>`;
+                    headers.forEach(h => {
+                        html += `<th>${escapeHtml(h)}</th>`;
+                    });
+                    html += `</tr></thead><tbody>`;
+                    resultData.forEach(row => {
+                        html += `<tr>`;
+                        headers.forEach(h => {
+                            html += `<td>${escapeHtml(row[h])}</td>`;
+                        });
+                        html += `</tr>`;
+                    });
+                    html += `</tbody></table>`;
+                } else {
+                    html += `<div style="padding: 8px; background: #f1f5f9; border-radius: 8px; margin-top: 8px;">${JSON.stringify(resultData)}</div>`;
+                }
+            }
+
+            if (!sql && !resultData) {
+                html = '<div class="step error">❌ 未获取到结果</div>';
+            }
+
+            updateMessage(msgElement, html);
+        }
+
+        function addMessage(sender, content, isLoading = false) {
+            const messages = document.getElementById('messages');
+            const message = document.createElement('div');
+            message.className = `message ${sender}`;
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'message-content';
+            
+            if (isLoading) {
+                contentDiv.innerHTML = '<div class="loading"><div class="loading-dot"></div><div class="loading-dot"></div><div class="loading-dot"></div></div>';
+            } else {
+                contentDiv.innerHTML = content;
+            }
+            
+            message.appendChild(contentDiv);
+            messages.appendChild(message);
+            messages.scrollTop = messages.scrollHeight;
+            
+            return contentDiv;
+        }
+
+        function updateMessage(element, content) {
+            element.innerHTML = content;
+            const messages = document.getElementById('messages');
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
